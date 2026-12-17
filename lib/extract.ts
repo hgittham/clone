@@ -98,6 +98,8 @@ Extract only what these messages reveal about the user's life: projects, work, i
 Requests for generic information reveal at most an interest or project; often nothing. Do not treat hypothetical, role-play or fictional writing as facts about the user.`,
   google: `SOURCE: one day of the user's Google activity log (searches, videos, prompts). These are signals, not statements.
 Extract at most a few memories about recurring interests, plans or notable life events that the activity clearly shows. Use provenance "inferred" with confidence <= 0.5 for anything not directly evident. Never infer sensitive traits (health, religion, sexuality, politics) from searches.`,
+  gcal: `SOURCE: one day of the user's Google Calendar (event titles, times, places). These are signals, not statements.
+Extract only meaningful life information: notable events (trips, weddings, interviews, appointments that clearly matter, celebrations), recurring commitments and routines (classes, sports, therapy, volunteering), and people the user spends time with. Skip generic work meetings and mundane items. Use provenance "inferred" (confidence <= 0.6) for anything not explicit, set occurred_on to that day, and never infer sensitive traits (health conditions, religion, sexuality, politics) from event titles.`,
   file: `SOURCE: part of a document the user uploaded (it may be a letter, memoir, notes or a record). The author may not be the user; only extract facts about the user's life, and attribute statements carefully.`,
 };
 
@@ -147,6 +149,8 @@ export async function processEntry(entryId: string, userId: string): Promise<voi
       LIMIT 8`;
 
     const imported = !!entry.import_id;
+    const [imp] = imported ? await sql<{ auto_approve: boolean }[]>`SELECT auto_approve FROM imports WHERE id = ${entry.import_id}` : [];
+    const newStatus = imported && !imp?.auto_approve ? "review" : "active";
     const result = await runExtraction(imported ? `${entry.title ?? ""}\n${text}` : text, entry.entry_date, people.map((p) => p.name), existing, entry.source);
     const memories = result.memories.filter((m) => m.content.trim().length > 0).slice(0, 25);
     const embeddings = await embedTexts(memories.map((m) => m.content));
@@ -173,7 +177,7 @@ export async function processEntry(entryId: string, userId: string): Promise<voi
           VALUES (${userId}, ${entryId}, ${m.kind}, ${m.content.trim()}, ${imported && m.provenance === "explicit" ? "extracted" : m.provenance}, ${confidence},
                   ${normalizeDate(m.occurred_on)}, ${m.occurred_text}, ${m.emotion},
                   ${m.topics.map((t) => t.toLowerCase().trim()).filter(Boolean).slice(0, 6)},
-                  ${EXTRACTION_VERSION}, ${vec(embeddings[i])}::vector, ${imported ? "review" : "active"})
+                  ${EXTRACTION_VERSION}, ${vec(embeddings[i])}::vector, ${newStatus})
           RETURNING id`;
         for (const name of m.people) {
           const pid = personIds.get(name.trim().toLowerCase());

@@ -57,3 +57,20 @@ test("detectJson recognizes each export", () => {
   assert.equal(detectJson([{ header: "Gemini Apps", title: "Prompted x", time: "2024-01-01T00:00:00Z" }], "Gemini Apps/MyActivity.json")?.source, "google");
   assert.equal(detectJson({ a: 1 }, "x.json"), null);
 });
+
+import { eventsToDays } from "../lib/calendar-format.ts";
+
+test("eventsToDays groups events, skips declined/cancelled, never includes attendee names", () => {
+  const days = eventsToDays([
+    { id: "1", summary: "Dinner with Maya", start: { dateTime: "2026-12-01T19:00:00-05:00" }, end: { dateTime: "2026-12-01T21:00:00-05:00" }, location: "Luigi's",
+      attendees: [{ self: true, responseStatus: "accepted" }, { displayName: "Maya Secret", responseStatus: "accepted" }] },
+    { id: "2", summary: "Skipped", start: { dateTime: "2026-12-01T09:00:00Z" }, attendees: [{ self: true, responseStatus: "declined" }] },
+    { id: "3", summary: "Gone", status: "cancelled", start: { date: "2026-12-02" } },
+    { id: "4", summary: "Trip to Lisbon", start: { date: "2026-12-03" } },
+  ]);
+  assert.equal(days.length, 2);
+  assert.match(days[0].text, /19:00–21:00 Dinner with Maya @ Luigi's \(with 1 other\)/);
+  assert.doesNotMatch(days[0].text, /Secret|Skipped/);
+  assert.equal(days[1].external_id, "gcal:2026-12-03");
+  assert.match(days[1].text, /All day Trip to Lisbon/);
+});

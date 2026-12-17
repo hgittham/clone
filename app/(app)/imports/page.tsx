@@ -6,6 +6,8 @@ import { IMPORT_SOURCES, type ImportSource } from "@/lib/importers";
 import { fmtDate } from "@/lib/format";
 import { allImportsProgress } from "@/lib/imports";
 import { ImportRunner } from "@/components/ImportRunner";
+import { ConnectionsPanel, type CalendarConn } from "@/components/ConnectionsPanel";
+import { googleConfigured } from "@/lib/google";
 
 export const metadata = { title: "Import your history" };
 
@@ -16,7 +18,16 @@ const GUIDES = [
   { name: "Documents", steps: "Letters, notes, a memoir, old journals: PDF, .txt or .md. Each file is split into parts and read like journal entries." },
 ];
 
-export default async function Imports() {
+const CONNECT_ERRORS: Record<string, string> = {
+  denied: "Google Calendar wasn't connected: permission was declined.",
+  state: "That connection attempt expired. Please try again.",
+  scope: "Please allow calendar access on Google's screen to connect.",
+  exchange: "Google didn't complete the connection. Please try again.",
+  not_configured: "Google Calendar isn't set up on this server yet.",
+};
+
+export default async function Imports({ searchParams }: { searchParams: Promise<{ connect_error?: string; connected?: string }> }) {
+  const { connect_error, connected } = await searchParams;
   const user = await requireUser();
   const sql = await db();
   const imports = await sql<{ id: string; source: ImportSource; filename: string | null; status: string; created_at: Date; total: number; review: number; approved: number }[]>`
@@ -24,7 +35,12 @@ export default async function Imports() {
       (SELECT count(*)::int FROM journal_entries e WHERE e.import_id = i.id) AS total,
       (SELECT count(*)::int FROM memories m JOIN journal_entries e ON e.id = m.entry_id WHERE e.import_id = i.id AND m.status = 'review') AS review,
       (SELECT count(*)::int FROM memories m JOIN journal_entries e ON e.id = m.entry_id WHERE e.import_id = i.id AND m.status = 'active') AS approved
-    FROM imports i WHERE i.user_id = ${user.id} ORDER BY i.created_at DESC`;
+    FROM imports i WHERE i.user_id = ${user.id} AND i.source <> 'gcal' ORDER BY i.created_at DESC`;
+  const [conn] = await sql<NonNullable<CalendarConn>[]>`
+    SELECT c.account_label, c.status, c.last_synced_at::text AS last_synced_at, c.last_error, c.import_id, COALESCE(i.auto_approve, false) AS auto_approve,
+      (SELECT count(*)::int FROM memories m JOIN journal_entries e ON e.id = m.entry_id WHERE e.import_id = c.import_id AND m.status = 'review') AS review,
+      (SELECT count(*)::int FROM journal_entries e WHERE e.import_id = c.import_id) AS days
+    FROM connections c LEFT JOIN imports i ON i.id = c.import_id WHERE c.user_id = ${user.id} AND c.provider = 'google_calendar'`;
   const progress = await allImportsProgress(user.id);
 
   return (
@@ -33,6 +49,8 @@ export default async function Imports() {
       <p className="mt-1 mb-8 max-w-2xl text-muted">
         Bring in what you&apos;ve already written elsewhere. Clone finds memories about you, and you review every one before your twin can use it.
       </p>
+      <ConnectionsPanel conn={conn ?? null} configured={googleConfigured()}
+        notice={connect_error ? CONNECT_ERRORS[connect_error] ?? "Couldn't connect." : connected ? "Google Calendar connected. Your first sync is running." : undefined} />
       {progress.pending > 0 && <div className="mb-6"><ImportRunner id={null} initial={progress} /></div>}
       <ImportUploader />
 

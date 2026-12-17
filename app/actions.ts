@@ -285,3 +285,34 @@ export async function deleteImport(form: FormData) {
   revalidatePath("/imports");
   redirect("/imports");
 }
+
+// ---------- Connections ----------
+
+export async function syncCalendarNow(): Promise<FormState> {
+  const user = await requireUser();
+  const { syncCalendar } = await import("@/lib/google");
+  try {
+    const n = await syncCalendar(user.id);
+    revalidatePath("/imports");
+    return { ok: n ? `Synced ${n} day${n === 1 ? "" : "s"}. Memories will appear for review shortly.` : "Up to date." };
+  } catch (e) {
+    return { error: e instanceof Error ? e.message : "Sync failed" };
+  }
+}
+
+export async function disconnectCalendar(form: FormData) {
+  const user = await requireUser();
+  const { disconnectCalendar: disconnect } = await import("@/lib/google");
+  await disconnect(user.id, form.get("delete_data") === "on");
+  await audit(user.id, "connection.remove", { provider: "google_calendar", deleted_data: form.get("delete_data") === "on" });
+  revalidatePath("/imports");
+}
+
+export async function setAutoApprove(form: FormData) {
+  const user = await requireUser();
+  const sql = await db();
+  const on = form.get("auto_approve") === "on";
+  await sql`UPDATE imports SET auto_approve = ${on} WHERE id = ${str(form, "import_id")} AND user_id = ${user.id}`;
+  await audit(user.id, "connection.auto_approve", { on });
+  revalidatePath("/imports");
+}

@@ -1,7 +1,7 @@
 // Pure parsers for outside history exports. They run in the browser so large
 // exports never have to be uploaded whole: only the user's own words are sent.
 
-export type ImportSource = "chatgpt" | "claude" | "google" | "file";
+export type ImportSource = "chatgpt" | "claude" | "google" | "file" | "gcal";
 export type ImportItem = { external_id: string; title: string; date: string; text: string };
 
 export const IMPORT_SOURCES: Record<ImportSource, string> = {
@@ -9,6 +9,7 @@ export const IMPORT_SOURCES: Record<ImportSource, string> = {
   claude: "Claude history",
   google: "Google activity",
   file: "Document",
+  gcal: "Google Calendar",
 };
 
 const MAX_ITEM_CHARS = 6000;

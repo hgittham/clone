@@ -151,5 +151,25 @@ CREATE UNIQUE INDEX IF NOT EXISTS journal_external_idx ON journal_entries(user_i
 CREATE INDEX IF NOT EXISTS journal_import_idx ON journal_entries(import_id, status);
 
 -- Iteration 2: Heart to Heart conversations are about one person
+ALTER TABLE imports ADD COLUMN IF NOT EXISTS auto_approve boolean NOT NULL DEFAULT false;
+
+-- Iteration 2: opt-in connected sources, synced in the background
+CREATE TABLE IF NOT EXISTS connections (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  provider text NOT NULL,
+  account_label text,
+  scopes text,
+  access_token_enc text,
+  refresh_token_enc text,
+  expires_at timestamptz,
+  import_id uuid REFERENCES imports(id) ON DELETE SET NULL,
+  status text NOT NULL DEFAULT 'active',
+  last_synced_at timestamptz,
+  last_error text,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  UNIQUE (user_id, provider)
+);
+
 ALTER TABLE conversations ADD COLUMN IF NOT EXISTS person_id uuid REFERENCES people(id) ON DELETE SET NULL;
 `;
