@@ -250,3 +250,38 @@ export async function deleteConversation(form: FormData) {
 export async function getSessionUserName() {
   return (await currentUser())?.display_name ?? null;
 }
+
+// ---------- Imports ----------
+
+export async function approveImportMemories(form: FormData) {
+  const user = await requireUser();
+  const sql = await db();
+  const importId = str(form, "import_id");
+  await sql`UPDATE memories m SET status = 'active', updated_at = now()
+            FROM journal_entries e
+            WHERE e.id = m.entry_id AND e.import_id = ${importId} AND m.user_id = ${user.id} AND m.status = 'review'`;
+  await audit(user.id, "import.approve_all", { importId });
+  revalidatePath(`/imports/${importId}`);
+}
+
+export async function reviewMemory(form: FormData) {
+  const user = await requireUser();
+  const sql = await db();
+  const id = str(form, "id");
+  if (str(form, "decision") === "approve") {
+    await sql`UPDATE memories SET status = 'active', updated_at = now() WHERE id = ${id} AND user_id = ${user.id} AND status = 'review'`;
+  } else {
+    await sql`DELETE FROM memories WHERE id = ${id} AND user_id = ${user.id} AND status = 'review'`;
+  }
+  revalidatePath("/imports/[id]", "page");
+}
+
+export async function deleteImport(form: FormData) {
+  const user = await requireUser();
+  const sql = await db();
+  const id = str(form, "id");
+  await sql`DELETE FROM imports WHERE id = ${id} AND user_id = ${user.id}`; // cascades to its entries and memories
+  await audit(user.id, "import.delete", { id });
+  revalidatePath("/imports");
+  redirect("/imports");
+}

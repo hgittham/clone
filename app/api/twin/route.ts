@@ -44,7 +44,7 @@ export async function POST(req: Request) {
     mode === "talk"
       ? (
           await sql<{ content: string }[]>`
-            SELECT left(content, 500) AS content FROM journal_entries WHERE user_id = ${user.id}
+            SELECT left(content, 500) AS content FROM journal_entries WHERE user_id = ${user.id} AND source IN ('text','conversation','chatgpt','claude')
             ORDER BY created_at DESC LIMIT 3`
         ).map((r) => r.content)
       : [];

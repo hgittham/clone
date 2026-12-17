@@ -12,7 +12,7 @@ export default async function JournalList({ searchParams }: { searchParams: Prom
   const entries = await sql<{ id: string; title: string | null; summary: string | null; content: string; entry_date: string; status: string; source: string; n: number }[]>`
     SELECT e.id, e.title, e.summary, left(e.content, 280) AS content, to_char(e.entry_date, 'YYYY-MM-DD') AS entry_date, e.status, e.source,
            (SELECT count(*)::int FROM memories m WHERE m.entry_id = e.id AND m.status = 'active') AS n
-    FROM journal_entries e WHERE e.user_id = ${user.id}
+    FROM journal_entries e WHERE e.user_id = ${user.id} AND e.import_id IS NULL
       ${q ? sql`AND (e.content ILIKE ${"%" + q + "%"} OR e.title ILIKE ${"%" + q + "%"})` : sql``}
     ORDER BY e.entry_date DESC, e.created_at DESC LIMIT 200`;
 

@@ -134,4 +134,19 @@ CREATE TABLE IF NOT EXISTS audit_logs (
   detail jsonb NOT NULL DEFAULT '{}'::jsonb,
   created_at timestamptz NOT NULL DEFAULT now()
 );
+
+-- Iteration 2: imports of outside history (AI chat exports, Google activity, documents)
+CREATE TABLE IF NOT EXISTS imports (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  source text NOT NULL,
+  filename text,
+  status text NOT NULL DEFAULT 'uploading',
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS imports_user_idx ON imports(user_id, created_at DESC);
+ALTER TABLE journal_entries ADD COLUMN IF NOT EXISTS import_id uuid REFERENCES imports(id) ON DELETE CASCADE;
+ALTER TABLE journal_entries ADD COLUMN IF NOT EXISTS external_id text;
+CREATE UNIQUE INDEX IF NOT EXISTS journal_external_idx ON journal_entries(user_id, external_id) WHERE external_id IS NOT NULL;
+CREATE INDEX IF NOT EXISTS journal_import_idx ON journal_entries(import_id, status);
 `;

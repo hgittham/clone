@@ -57,6 +57,7 @@ export function MemoryCard({ m, showSource = true }: { m: MemoryView; showSource
         {(m.occurred_text || m.occurred_on) && <span className="chip">{m.occurred_text || fmt(m.occurred_on)}</span>}
         {m.people.map((p) => <Link key={p.id} href={`/people/${p.id}`} className="chip hover:text-ink">{p.name}</Link>)}
         {hidden && <span className="chip">Hidden from twin</span>}
+        {m.status === "review" && <Link href="/imports" className="chip border-accent text-accent">Waiting for your review</Link>}
       </div>
       {m.links && m.links.length > 0 && (
         <div className="mt-2 space-y-1">

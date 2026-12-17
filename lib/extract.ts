@@ -89,14 +89,26 @@ function mockExtraction(text: string, entryDate: string): Extraction {
   };
 }
 
-export async function runExtraction(text: string, entryDate: string, knownPeople: string[], existing: Existing[]): Promise<Extraction> {
+const SOURCE_NOTES: Record<string, string> = {
+  chatgpt: `SOURCE: the user's own messages from a conversation with the AI assistant ChatGPT (assistant replies removed).
+Extract only what these messages reveal about the user's life: projects, work, interests, goals, plans, people, preferences, opinions and life events.
+Requests for generic information (code help, trivia, recipes) reveal at most an interest or project; often nothing. Do not treat hypothetical, role-play or fictional writing as facts about the user. Mark everything provenance "explicit" only if the user states it about themselves.`,
+  claude: `SOURCE: the user's own messages from a conversation with the AI assistant Claude (assistant replies removed).
+Extract only what these messages reveal about the user's life: projects, work, interests, goals, plans, people, preferences, opinions and life events.
+Requests for generic information reveal at most an interest or project; often nothing. Do not treat hypothetical, role-play or fictional writing as facts about the user.`,
+  google: `SOURCE: one day of the user's Google activity log (searches, videos, prompts). These are signals, not statements.
+Extract at most a few memories about recurring interests, plans or notable life events that the activity clearly shows. Use provenance "inferred" with confidence <= 0.5 for anything not directly evident. Never infer sensitive traits (health, religion, sexuality, politics) from searches.`,
+  file: `SOURCE: part of a document the user uploaded (it may be a letter, memoir, notes or a record). The author may not be the user; only extract facts about the user's life, and attribute statements carefully.`,
+};
+
+export async function runExtraction(text: string, entryDate: string, knownPeople: string[], existing: Existing[], source = "text"): Promise<Extraction> {
   if (AI_MOCK) return mockExtraction(text, entryDate);
   const existingBlock = existing.length
     ? existing.map((e, i) => `E${i + 1} (${e.kind}${e.occurred_on ? `, ${e.occurred_on}` : ""}): ${e.content}`).join("\n")
     : "(none)";
   const { output } = await generateText({
     model: MODELS.extraction,
-    system: SYSTEM,
+    system: SOURCE_NOTES[source] ? `${SYSTEM}\n\n${SOURCE_NOTES[source]}` : SYSTEM,
     output: Output.object({ schema: ExtractionSchema }),
     prompt: `ENTRY DATE: ${entryDate}
 PEOPLE ALREADY KNOWN: ${knownPeople.length ? knownPeople.join(", ") : "(none)"}
@@ -116,8 +128,8 @@ ${text}
  */
 export async function processEntry(entryId: string, userId: string): Promise<void> {
   const sql = await db();
-  const [entry] = await sql<{ id: string; content: string; followups: { question: string; answer: string }[]; entry_date: string; title: string | null }[]>`
-    SELECT id, content, followups, to_char(entry_date, 'YYYY-MM-DD') AS entry_date, title
+  const [entry] = await sql<{ id: string; content: string; followups: { question: string; answer: string }[]; entry_date: string; title: string | null; source: string; import_id: string | null }[]>`
+    SELECT id, content, followups, to_char(entry_date, 'YYYY-MM-DD') AS entry_date, title, source, import_id
     FROM journal_entries WHERE id = ${entryId} AND user_id = ${userId}`;
   if (!entry) return;
   await sql`UPDATE journal_entries SET status = 'processing', error = NULL WHERE id = ${entryId}`;
@@ -134,7 +146,8 @@ export async function processEntry(entryId: string, userId: string): Promise<voi
       ORDER BY embedding <=> ${vec(entryVec)}::vector
       LIMIT 8`;
 
-    const result = await runExtraction(text, entry.entry_date, people.map((p) => p.name), existing);
+    const imported = !!entry.import_id;
+    const result = await runExtraction(imported ? `${entry.title ?? ""}\n${text}` : text, entry.entry_date, people.map((p) => p.name), existing, entry.source);
     const memories = result.memories.filter((m) => m.content.trim().length > 0).slice(0, 25);
     const embeddings = await embedTexts(memories.map((m) => m.content));
 
@@ -156,11 +169,11 @@ export async function processEntry(entryId: string, userId: string): Promise<voi
         const m = memories[i];
         const confidence = m.provenance === "inferred" ? Math.min(m.confidence, 0.6) : m.confidence;
         const [row] = await tx<{ id: string }[]>`
-          INSERT INTO memories (user_id, entry_id, kind, content, provenance, confidence, occurred_on, occurred_text, emotion, topics, extraction_version, embedding)
-          VALUES (${userId}, ${entryId}, ${m.kind}, ${m.content.trim()}, ${m.provenance}, ${confidence},
+          INSERT INTO memories (user_id, entry_id, kind, content, provenance, confidence, occurred_on, occurred_text, emotion, topics, extraction_version, embedding, status)
+          VALUES (${userId}, ${entryId}, ${m.kind}, ${m.content.trim()}, ${imported && m.provenance === "explicit" ? "extracted" : m.provenance}, ${confidence},
                   ${normalizeDate(m.occurred_on)}, ${m.occurred_text}, ${m.emotion},
                   ${m.topics.map((t) => t.toLowerCase().trim()).filter(Boolean).slice(0, 6)},
-                  ${EXTRACTION_VERSION}, ${vec(embeddings[i])}::vector)
+                  ${EXTRACTION_VERSION}, ${vec(embeddings[i])}::vector, ${imported ? "review" : "active"})
           RETURNING id`;
         for (const name of m.people) {
           const pid = personIds.get(name.trim().toLowerCase());

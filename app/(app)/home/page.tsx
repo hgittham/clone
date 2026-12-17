@@ -48,7 +48,12 @@ export default async function Home() {
         </p>
       </section>
 
-      <section><Composer /></section>
+      <section>
+        <Composer />
+        <p className="mt-3 text-sm text-muted">
+          Already written a lot elsewhere? <Link href="/imports" className="text-ink underline underline-offset-2">Import your ChatGPT, Claude or Google history, or documents</Link>.
+        </p>
+      </section>
 
       {rewind[0] && (
         <Link href={`/journal/${rewind[0].id}`} className="card block p-6 transition hover:shadow-md">
