@@ -29,6 +29,7 @@ export default async function Person({ params }: { params: Promise<{ id: string 
         </div>
         <div className="mt-6 flex flex-wrap gap-2">
           <Link href={`/twin?mode=understand&ask=${encodeURIComponent(`What have I documented about ${p.name}, and what does our relationship seem like?`)}`} className="btn-accent">Ask my twin about {p.name}</Link>
+          <Link href={`/heart?person=${p.id}`} className="btn-outline">Heart to Heart about {p.name}</Link>
         </div>
         <h2 className="h-display mt-10 mb-3 text-xl">Shared memories ({memories.length})</h2>
         <div className="space-y-3">{memories.map((m) => <MemoryCard key={m.id} m={m} />)}</div>

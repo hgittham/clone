@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { redirect } from "next/navigation";
 import { requireUser } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { TwinChat } from "@/components/TwinChat";
@@ -16,6 +17,7 @@ export default async function Twin({ searchParams }: { searchParams: Promise<{ c
     sql<{ n: number }[]>`SELECT count(*)::int AS n FROM memories WHERE user_id = ${user.id} AND status = 'active'`,
   ]);
   const current = c && /^[0-9a-f-]{36}$/i.test(c) ? convs.find((x) => x.id === c) : undefined;
+  if (current?.mode === "heart") redirect(`/heart?c=${current.id}`);
   const messages = current
     ? await sql<{ role: "user" | "assistant"; content: string; citations: { n: number; id: string; kind: string; content: string; provenance: string; date: string | null; entry_id: string | null }[] }[]>`
         SELECT role, content, citations FROM messages WHERE conversation_id = ${current.id} ORDER BY created_at`
@@ -38,7 +40,7 @@ export default async function Twin({ searchParams }: { searchParams: Promise<{ c
           {convs.map((x) => (
             <li key={x.id} className="group flex items-center">
               <Link href={`/twin?c=${x.id}`} className={`min-w-0 flex-1 truncate rounded-lg px-2.5 py-1.5 text-sm ${x.id === current?.id ? "bg-card ring-1 ring-line" : "text-muted hover:text-ink"}`}>
-                <span className="mr-1.5 text-[10px] uppercase text-accent">{x.mode === "talk" ? "Me" : "Why"}</span>{x.title ?? "Conversation"}
+                <span className="mr-1.5 text-[10px] uppercase text-accent">{x.mode === "talk" ? "Me" : x.mode === "heart" ? "H2H" : "Why"}</span>{x.title ?? "Conversation"}
               </Link>
               <form action={deleteConversation} className="hidden group-hover:block"><input type="hidden" name="id" value={x.id} /><button className="px-1.5 text-xs text-muted hover:text-warn" title="Delete">×</button></form>
             </li>

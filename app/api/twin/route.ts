@@ -9,27 +9,37 @@ import { parseCitations } from "@/lib/memory-utils";
 
 export const maxDuration = 60;
 
-type Body = { conversationId?: string; mode?: TwinMode; message?: string };
+type Body = { conversationId?: string; mode?: TwinMode; message?: string; personId?: string };
 
 export async function POST(req: Request) {
   const user = await apiUser();
   if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   const body = (await req.json().catch(() => ({}))) as Body;
-  const mode: TwinMode = body.mode === "understand" ? "understand" : "talk";
+  let mode: TwinMode = body.mode === "understand" ? "understand" : body.mode === "heart" ? "heart" : "talk";
   const message = (body.message ?? "").trim().slice(0, 4000);
   if (!message) return NextResponse.json({ error: "Empty message" }, { status: 400 });
 
   const sql = await db();
   let conversationId = body.conversationId;
+  let personId: string | null = null;
   if (conversationId) {
-    const [c] = await sql`SELECT id FROM conversations WHERE id = ${conversationId} AND user_id = ${user.id}`;
+    const [c] = await sql<{ id: string; mode: TwinMode; person_id: string | null }[]>`
+      SELECT id, mode, person_id FROM conversations WHERE id = ${conversationId} AND user_id = ${user.id}`;
     if (!c) conversationId = undefined;
+    else if (c.mode === "heart") { mode = "heart"; personId = c.person_id; }
   }
   if (!conversationId) {
+    if (mode === "heart" && body.personId && /^[0-9a-f-]{36}$/i.test(body.personId)) {
+      const [p] = await sql<{ id: string }[]>`SELECT id FROM people WHERE id = ${body.personId} AND user_id = ${user.id}`;
+      personId = p?.id ?? null;
+    }
     const [c] = await sql<{ id: string }[]>`
-      INSERT INTO conversations (user_id, mode, title) VALUES (${user.id}, ${mode}, ${message.slice(0, 80)}) RETURNING id`;
+      INSERT INTO conversations (user_id, mode, title, person_id) VALUES (${user.id}, ${mode}, ${message.slice(0, 80)}, ${personId}) RETURNING id`;
     conversationId = c.id;
   }
+  const [person] = personId
+    ? await sql<{ name: string; relationship: string | null }[]>`SELECT name, relationship FROM people WHERE id = ${personId} AND user_id = ${user.id}`
+    : [];
 
   const history = await sql<{ role: "user" | "assistant"; content: string }[]>`
     SELECT role, content FROM messages WHERE conversation_id = ${conversationId} ORDER BY created_at DESC LIMIT 12`;
@@ -38,7 +48,14 @@ export async function POST(req: Request) {
   // Retrieval uses the latest question plus a little recent context for follow-ups like "why?".
   const lastUser = [...history].reverse().find((h) => h.role === "user")?.content ?? "";
   const retrievalQuery = message.length < 40 && lastUser ? `${lastUser}\n${message}` : message;
-  const evidence = await retrieveMemories(user.id, retrievalQuery, 14);
+  let evidence = await retrieveMemories(user.id, retrievalQuery, 14);
+  if (mode === "heart" && personId) {
+    // Make sure the shared history with this person is in view.
+    const aboutThem = await retrieveMemories(user.id, `${person?.name ?? ""} ${retrievalQuery}`, 10, personId);
+    const seen = new Set(evidence.map((e) => e.id));
+    evidence = [...evidence, ...aboutThem.filter((e) => !seen.has(e.id))]
+      .sort((a, b) => (a.occurred_on || a.entry_date || "9999").localeCompare(b.occurred_on || b.entry_date || "9999"));
+  }
   const changes = await perspectiveChanges(user.id, evidence.map((e) => e.id));
   const samples =
     mode === "talk"
@@ -52,7 +69,7 @@ export async function POST(req: Request) {
   await sql`INSERT INTO messages (conversation_id, role, content) VALUES (${conversationId}, 'user', ${message})`;
 
   const today = new Date().toISOString().slice(0, 10);
-  const system = twinSystemPrompt(mode, user, evidence, changes, samples, today);
+  const system = twinSystemPrompt(mode, user, evidence, changes, samples, today, person ?? null);
   const evidenceMeta = evidence.map((e, i) => ({
     n: i + 1,
     id: e.id,
@@ -81,7 +98,7 @@ export async function POST(req: Request) {
 
   if (AI_MOCK) {
     const text = evidence.length
-      ? `(${mode === "talk" ? "Talk as Me" : "Understand Me"} — local mock) Here's what I found: ${evidence
+      ? `(${mode === "talk" ? "Talk as Me" : mode === "heart" ? "Heart to Heart" : "Understand Me"} — local mock) Here's what I found: ${evidence
           .slice(0, 3)
           .map((e, i) => `${e.content} [M${i + 1}]`)
           .join(" ")}`

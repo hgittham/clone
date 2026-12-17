@@ -55,6 +55,14 @@ export default async function Home() {
         </p>
       </section>
 
+      <Link href="/heart" className="card flex items-center justify-between gap-4 p-5 transition hover:shadow-md">
+        <div>
+          <p className="h-display text-xl">Upset with someone?</p>
+          <p className="text-sm text-muted">Talk it through in Heart to Heart: see their side, find middle ground, and draft what to say.</p>
+        </div>
+        <span className="btn-outline shrink-0">Start →</span>
+      </Link>
+
       {rewind[0] && (
         <Link href={`/journal/${rewind[0].id}`} className="card block p-6 transition hover:shadow-md">
           <p className="text-xs uppercase tracking-widest text-accent">Memory rewind · {rewind[0].years} year{rewind[0].years === 1 ? "" : "s"} ago today</p>

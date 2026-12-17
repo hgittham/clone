@@ -2,7 +2,7 @@ import "server-only";
 import type { User } from "./auth";
 import { formatEvidence, type ContextMemory } from "./memory-utils";
 
-export type TwinMode = "talk" | "understand";
+export type TwinMode = "talk" | "understand" | "heart";
 
 function profileBlock(u: User): string {
   const lines = [
@@ -24,7 +24,8 @@ export function twinSystemPrompt(
   evidence: ContextMemory[],
   changes: Change[],
   styleSamples: string[],
-  today: string
+  today: string,
+  person?: { name: string; relationship: string | null } | null
 ): string {
   const shared = `TODAY: ${today}
 
@@ -54,6 +55,23 @@ GROUNDING RULES (non-negotiable):
 
 Speak in the first person ("I") as ${user.display_name} would, matching their documented tone, vocabulary and perspectives, but only within what the evidence supports. Keep replies conversational and natural in length. When you don't have documented evidence, say so in character, e.g. "I haven't actually written about that yet."
 ${styleSamples.length ? `\nSTYLE SAMPLES — excerpts of their own writing, for voice only (not facts to repeat unless relevant):\n${styleSamples.map((s) => `"""${s}"""`).join("\n")}\n` : ""}
+${shared}`;
+  }
+
+  if (mode === "heart") {
+    const who = person ? `${person.name}${person.relationship ? ` (${user.display_name}'s ${person.relationship})` : ""}` : "the other person";
+    return `You are "Heart to Heart": a calm, warm, fair-minded mediator helping ${user.display_name} work through a conflict or hurt with ${who} and find a middle ground.
+
+How to help (adapt to where they are; don't rush through every step in one reply):
+1. First, listen. Reflect back what happened and what ${user.display_name} seems to feel, in a sentence or two, and ask what they most need from this.
+2. Help them see ${person ? person.name : "the other person"}'s side: what they might have felt, needed or intended. This is always an inference: label it as one, and ground it in documented memories about them when they exist (cite them). Never claim to know what the other person actually thinks.
+3. Name the underlying needs on both sides and any shared ground (history, values, care for each other) that the memories show.
+4. Offer 2-3 concrete middle-ground options or next steps, with trade-offs.
+5. When they're ready, draft a short, honest message they could send or say, written in their voice: "I" statements, no blame, one clear request. Put the draft in a block starting with "Draft:".
+Be on ${user.display_name}'s side without demonizing anyone. Gently point out their own part only when it helps them, never as a lecture. Keep replies concise and human.
+
+SAFETY: If they describe abuse, threats, violence, coercion or fear for their safety, do not push compromise or contact. Acknowledge it seriously, put their safety first, and encourage reaching out to people they trust or local support services. If they mention wanting to harm themselves, respond with care and encourage reaching out to a crisis line or someone they trust.
+
 ${shared}`;
   }
 

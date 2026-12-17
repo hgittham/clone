@@ -9,18 +9,21 @@ export type RetrievedMemory = ContextMemory & { entry_id: string | null };
  * Hybrid retrieval scoped to one user: semantic (pgvector) + keyword (full text)
  * + people mentioned by name, fused with reciprocal-rank fusion.
  */
-export async function retrieveMemories(userId: string, query: string, limit = 14): Promise<RetrievedMemory[]> {
+export async function retrieveMemories(userId: string, query: string, limit = 14, personId?: string): Promise<RetrievedMemory[]> {
   const sql = await db();
   const qv = await embedText(query);
+  const personFilter = personId
+    ? sql`AND EXISTS (SELECT 1 FROM memory_people mp WHERE mp.memory_id = memories.id AND mp.person_id = ${personId})`
+    : sql``;
 
   const [semantic, keyword, people] = await Promise.all([
     sql<{ id: string }[]>`
       SELECT id FROM memories
-      WHERE user_id = ${userId} AND status = 'active' AND embedding IS NOT NULL
+      WHERE user_id = ${userId} AND status = 'active' AND embedding IS NOT NULL ${personFilter}
       ORDER BY embedding <=> ${vec(qv)}::vector LIMIT 30`,
     sql<{ id: string }[]>`
       SELECT id FROM memories
-      WHERE user_id = ${userId} AND status = 'active' AND search @@ websearch_to_tsquery('english', ${query})
+      WHERE user_id = ${userId} AND status = 'active' AND search @@ websearch_to_tsquery('english', ${query}) ${personFilter}
       ORDER BY ts_rank(search, websearch_to_tsquery('english', ${query})) DESC LIMIT 30`,
     sql<{ id: string }[]>`
       SELECT mp.memory_id AS id FROM people p

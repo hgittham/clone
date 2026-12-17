@@ -12,7 +12,7 @@ A private place to document your life, turn it into structured, source-traceable
 4. **Long-term retrieval**: hybrid search (pgvector cosine + Postgres full-text + people-name matching) fused with reciprocal-rank fusion, always scoped to the user.
 5. **Digital Twin**: *Talk as Me* (first-person, always labelled AI) and *Understand Me* (analytical, separates documented / inference / unknown). Answers stream, cite memories as `[M#]`, and link back to source entries.
 
-Also: **History imports** (ChatGPT and Claude exports, Google Takeout My Activity, PDF/txt/md documents). Files are parsed in the browser; only the user's own messages are uploaded; extracted memories wait in a review queue before the twin can use them. People, Life Timeline, Memory Rewind ("on this day"), JSON export, permanent account deletion, training opt-in (off by default), audit log.
+Also: **Heart to Heart** (private conflict mediation about a person you've documented: reflects feelings, labels the other side's perspective as inference, suggests middle ground, drafts a message, with safety handling). **History imports** (ChatGPT and Claude exports, Google Takeout My Activity, PDF/txt/md documents). Files are parsed in the browser; only the user's own messages are uploaded; extracted memories wait in a review queue before the twin can use them. People, Life Timeline, Memory Rewind ("on this day"), JSON export, permanent account deletion, training opt-in (off by default), audit log.
 
 ## Stack
 

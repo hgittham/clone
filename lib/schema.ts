@@ -149,4 +149,7 @@ ALTER TABLE journal_entries ADD COLUMN IF NOT EXISTS import_id uuid REFERENCES i
 ALTER TABLE journal_entries ADD COLUMN IF NOT EXISTS external_id text;
 CREATE UNIQUE INDEX IF NOT EXISTS journal_external_idx ON journal_entries(user_id, external_id) WHERE external_id IS NOT NULL;
 CREATE INDEX IF NOT EXISTS journal_import_idx ON journal_entries(import_id, status);
+
+-- Iteration 2: Heart to Heart conversations are about one person
+ALTER TABLE conversations ADD COLUMN IF NOT EXISTS person_id uuid REFERENCES people(id) ON DELETE SET NULL;
 `;
